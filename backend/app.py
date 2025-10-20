@@ -1,216 +1,3 @@
-# import os
-# import io
-# import requests
-# import google.generativeai as genai
-# from flask import Flask, request, jsonify, session, send_from_directory
-# from flask_cors import CORS
-# from werkzeug.security import generate_password_hash, check_password_hash
-# from flask_sqlalchemy import SQLAlchemy
-# from werkzeug.utils import secure_filename
-# from dotenv import load_dotenv, find_dotenv
-# import time
-
-# # --- GOOGLE CLOUD IMPORTS ---
-# from google.cloud import speech
-# from google.cloud import translate  # Updated import for Translate v3
-# from google.oauth2 import service_account
-
-# # Load environment variables from .env file
-# load_dotenv(find_dotenv())
-
-# # 1. DEFINE the path to your JSON key file
-# key_path = "credentials.json"
-# credentials = service_account.Credentials.from_service_account_file(key_path)
-
-# # Initialize Google Cloud clients with credentials
-# speech_client = speech.SpeechClient(credentials=credentials)
-# translate_client = translate.TranslationServiceClient(credentials=credentials)
-
-# # Define your Google Cloud Project ID and location for Translation API
-# project_id = os.getenv("GOOGLE_CLOUD_PROJECT_ID")
-# location = os.getenv("GOOGLE_CLOUD_LOCATION", "global")
-# parent = f"projects/{project_id}/locations/{location}"
-
-# app = Flask(__name__)
-# CORS(app)
-
-# # Database and Secret Key Configuration
-# app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get('DATABASE_URL') or 'sqlite:///db.sqlite'
-# app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
-# app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY') or 'a_super_secret_key'
-
-# # File Upload Configuration
-# UPLOAD_FOLDER = 'uploads'
-# if not os.path.exists(UPLOAD_FOLDER):
-#     os.makedirs(UPLOAD_FOLDER)
-# app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
-
-# # Configure Google Gemini API
-# genai.configure(api_key=os.environ.get('GEMINI_API_KEY'))
-
-# # Initialize Database
-# db = SQLAlchemy(app)
-
-# # User model
-# class User(db.Model):
-#     id = db.Column(db.Integer, primary_key=True)
-#     username = db.Column(db.String(80), unique=True, nullable=False)
-#     password_hash = db.Column(db.String(256), nullable=False)
-
-#     def set_password(self, password):
-#         self.password_hash = generate_password_hash(password)
-
-#     def check_password(self, password):
-#         return check_password_hash(self.password_hash, password)
-
-
-# @app.route('/signup', methods=['POST'])
-# def signup():
-#     data = request.get_json()
-#     username = data.get('username')
-#     password = data.get('password')
-#     if not username or not password:
-#         return jsonify({'message': 'Username and password are required.'}), 400
-#     if User.query.filter_by(username=username).first():
-#         return jsonify({'message': 'Username already exists.'}), 409
-#     new_user = User(username=username)
-#     new_user.set_password(password)
-#     db.session.add(new_user)
-#     db.session.commit()
-#     return jsonify({'message': 'User created successfully!'}), 201
-
-# @app.route('/login', methods=['POST'])
-# def login():
-#     data = request.get_json()
-#     user = User.query.filter_by(username=data.get('username')).first()
-#     if user and user.check_password(data.get('password')):
-#         session['user_id'] = user.id
-#         return jsonify({'message': 'Login successful!', 'username': user.username}), 200
-#     return jsonify({'message': 'Invalid credentials'}), 401
-
-# @app.route('/logout', methods=['POST'])
-# def logout():
-#     session.pop('user_id', None)
-#     return jsonify({'message': 'Logout successful!'}), 200
-
-# @app.route('/translate', methods=['POST'])
-# def translate_audio():
-#     if 'audio' not in request.files:
-#         return jsonify({'error': 'No audio file provided'}), 400
-
-#     audio_file = request.files['audio']
-
-#     punjabi_text = ""
-#     try:
-#         # Create the audio object with the file content
-#         audio = speech.RecognitionAudio(content=audio_file.read())
-
-#         # Configure the recognition request for Punjabi
-#         config = speech.RecognitionConfig(
-#             encoding=speech.RecognitionConfig.AudioEncoding.WEBM_OPUS,
-#             sample_rate_hertz=48000,
-#             language_code='pa-IN',
-#         )
-
-#         # Transcribe the audio
-#         response = speech_client.recognize(config=config, audio=audio)
-#         for result in response.results:
-#             punjabi_text += result.alternatives[0].transcript
-
-#     except Exception as e:
-#         return jsonify({'error': f'Google STT error: {str(e)}'}), 500
-
-#     if not punjabi_text:
-#         return jsonify({'error': 'Could not transcribe audio. The audio might be empty or in the wrong format.'}), 400
-
-#     try:
-#         # Use TranslationServiceClient for v3 API
-#         response = translate_client.translate_text(
-#             request={
-#                 "parent": parent,
-#                 "contents": [punjabi_text],
-#                 "mime_type": "text/plain",
-#                 "source_language_code": "pa",
-#                 "target_language_code": "en",
-#             }
-#         )
-#         english_text = response.translations[0].translated_text
-
-#     except Exception as e:
-#         return jsonify({'error': f'Google Translation API error: {str(e)}'}), 500
-
-#     return jsonify({
-#         'punjabi_text': punjabi_text,
-#         'english_text': english_text
-#     }), 200
-
-# @app.route('/upload_image', methods=['POST'])
-# def upload_image():
-#     if 'image' not in request.files:
-#         return jsonify({'error': 'No image file provided'}), 400
-    
-#     file = request.files['image']
-#     if file.filename == '':
-#         return jsonify({'error': 'No selected file'}), 400
-    
-#     if file:
-#         filename = secure_filename(file.filename)
-#         filepath = os.path.join(app.config['UPLOAD_FOLDER'], filename)
-#         file.save(filepath)
-#         image_url = f'http://127.0.0.1:5000/uploads/{filename}'
-#         return jsonify({'message': 'Image uploaded successfully!', 'image_url': image_url}), 200
-
-# @app.route('/uploads/<filename>')
-# def serve_image(filename):
-#     return send_from_directory(app.config['UPLOAD_FOLDER'], filename)
-
-# @app.route('/generate_content', methods=['POST'])
-# def generate_content():
-#     data = request.get_json()
-#     image_url = data.get('image_url')
-#     english_text = data.get('english_text')
-
-#     if not image_url or not english_text:
-#         return jsonify({'error': 'Image URL and text are required'}), 400
-
-#     try:
-#         model = genai.GenerativeModel('gemini-pro-vision')
-        
-#         image_response = requests.get(image_url)
-#         if image_response.status_code != 200:
-#             return jsonify({'error': 'Failed to fetch image from URL'}), 400
-        
-#         image_bytes = io.BytesIO(image_response.content)
-
-#         prompt_parts = [
-#             f"Based on the following product description: '{english_text}', and this image, generate a short, professional product description and three social media captions. The tone should be engaging and the captions should include relevant hashtags like #kalakaar and #artisan. Format the output with clear headings like 'Description:' and 'Captions:', and list the captions separately.",
-#             {'mime_type': 'image/jpeg', 'data': image_bytes.read()}
-#         ]
-
-#         response = model.generate_content(prompt_parts)
-        
-#         generated_text = response.text
-#         parts = generated_text.split('Captions:')
-#         description = parts[0].replace('Description:', '').strip()
-#         captions_raw = parts[1].strip()
-        
-#         generated_content = {
-#             'description': description,
-#             'caption': captions_raw
-#         }
-
-#         return jsonify(generated_content), 200
-#     except Exception as e:
-#         return jsonify({'error': f'Gemini content generation error: {str(e)}'}), 500
-
-# if __name__ == '__main__':
-#     with app.app_context():
-#         db.create_all()
-#     app.run(debug=True)
-
-
-
-
 import os
 import io
 import requests
@@ -223,53 +10,78 @@ from werkzeug.utils import secure_filename
 from dotenv import load_dotenv, find_dotenv
 import time
 from datetime import datetime
+import json
+import traceback # Added for robust error logging
 
 # --- GOOGLE CLOUD IMPORTS ---
 from google.cloud import speech
-# NO LONGER NEED: from google.cloud import translate
+from google.cloud import texttospeech
 from google.oauth2 import service_account
 
 # Load environment variables
 load_dotenv(find_dotenv())
 
-# Speech-to-Text credentials (from credentials.json)
+# Speech-to-Text and Text-to-Speech credentials
 key_path = "credentials.json"
 credentials = service_account.Credentials.from_service_account_file(key_path)
 speech_client = speech.SpeechClient(credentials=credentials)
+tts_client = texttospeech.TextToSpeechClient(credentials=credentials)
 
-# Translation API Key (from .env)
+# Translation API Key
 TRANSLATION_API_KEY = os.getenv("TRANSLATION_API_KEY")
 
-# Define your Google Cloud Project ID and location for Translation API
+# Define your Google Cloud Project ID and location
 project_id = os.getenv("GOOGLE_CLOUD_PROJECT_ID")
 location = os.getenv("GOOGLE_CLOUD_LOCATION", "global")
 parent = f"projects/{project_id}/locations/{location}"
 
 app = Flask(__name__)
 
-# Configure CORS to allow requests from your frontend - INCLUDING port 8080
-CORS(app, 
-     supports_credentials=True, 
-     origins=["http://localhost:5173", "http://localhost:3000", "http://localhost:8080", "http://127.0.0.1:8080"],
-     allow_headers=["Content-Type"],
-     methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"]
-)
-
-# Database and Secret Key Configuration
+# Database and Secret Key Configuration 
 app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get('DATABASE_URL') or 'sqlite:///db.sqlite'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY') or 'a_super_secret_key_change_in_production'
-app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
-app.config['SESSION_COOKIE_SECURE'] = False  # Set to True in production with HTTPS
+
+# Session configuration - CRITICAL FIX FOR 401 ERROR
+app.config['SESSION_COOKIE_SAMESITE'] = 'None' 
+app.config['SESSION_COOKIE_SECURE'] = True      
+app.config['SESSION_COOKIE_HTTPONLY'] = False 
+app.config['SESSION_COOKIE_PATH'] = '/'
+app.config['SESSION_COOKIE_DOMAIN'] = None
+app.config['SESSION_COOKIE_NAME'] = 'session'
+app.config['PERMANENT_SESSION_LIFETIME'] = 86400 
+
+# Configure CORS - CRITICAL: Must support credentials
+CORS(app, 
+     supports_credentials=True, 
+     origins=[
+         "http://localhost:5173",
+         "http://127.0.0.1:5173",
+         "http://localhost:3000",
+         "http://127.0.0.1:3000",
+         "http://localhost:8080",
+         "http://127.0.0.1:8080",
+         "http://localhost:5001", 
+         "http://127.0.0.1:5001"
+     ],
+     allow_headers=["Content-Type", "Authorization", "Cookie"],
+     expose_headers=["Set-Cookie"],
+     methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+     max_age=3600
+)
 
 # File Upload Configuration
 UPLOAD_FOLDER = 'uploads'
+AUDIO_FOLDER = 'audio_responses'
 ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif', 'webp'}
-MAX_FILE_SIZE = 10 * 1024 * 1024  # 10MB
+MAX_FILE_SIZE = 50 * 1024 * 1024  
 
-if not os.path.exists(UPLOAD_FOLDER):
-    os.makedirs(UPLOAD_FOLDER)
+for folder in [UPLOAD_FOLDER, AUDIO_FOLDER]:
+    if not os.path.exists(folder):
+        os.makedirs(folder)
+
 app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
+app.config['AUDIO_FOLDER'] = AUDIO_FOLDER
 app.config['MAX_CONTENT_LENGTH'] = MAX_FILE_SIZE
 
 # Configure Google Gemini API
@@ -318,8 +130,6 @@ class Content(db.Model):
     punjabi_text = db.Column(db.Text)
     english_text = db.Column(db.Text)
     image_url = db.Column(db.String(255))
-    generated_description = db.Column(db.Text)
-    generated_captions = db.Column(db.Text)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
     def to_dict(self):
@@ -335,6 +145,123 @@ class Content(db.Model):
         }
 
 
+class Conversation(db.Model):
+    """Store conversation sessions"""
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    session_id = db.Column(db.String(100), unique=True, nullable=False)
+    conversation_data = db.Column(db.Text)
+    current_step = db.Column(db.String(50))
+    collected_info = db.Column(db.Text)
+    is_complete = db.Column(db.Boolean, default=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'session_id': self.session_id,
+            'current_step': self.current_step,
+            'collected_info': json.loads(self.collected_info) if self.collected_info else {},
+            'is_complete': self.is_complete,
+            'created_at': self.created_at.isoformat() if self.created_at else None
+        }
+
+
+# ==================== CONVERSATION FLOW CONFIGURATION ====================
+
+CONVERSATION_FLOW = [
+    {
+        "step": "greeting",
+        "question_en": "Hello! I'm here to help you create amazing product listings. What type of craft do you make?",
+        "question_pa": "ਸਤ ਸ੍ਰੀ ਅਕਾਲ! ਮੈਂ ਤੁਹਾਡੀ ਸ਼ਾਨਦਾਰ ਉਤਪਾਦ ਸੂਚੀਆਂ ਬਣਾਉਣ ਵਿੱਚ ਮਦਦ ਕਰਨ ਲਈ ਇੱਥੇ ਹਾਂ। ਤੁਸੀਂ ਕਿਸ ਤਰ੍ਹਾਂ ਦੇ ਦਸਤਕਾਰੀ ਕੰਮ ਕਰਦੇ ਹੋ?",
+        "question_hi": "नमस्ते! मैं आपकी शानदार उत्पाद सूचियाँ बनाने में मदद करने के लिए यहाँ हूँ। आप किस तरह का दस्तकारी काम करते हैं?",
+        "field": "craft_type",
+        "required": True
+    },
+    {
+        "step": "product_name",
+        "question_en": "Great! What is the name of the product you want to showcase?",
+        "question_pa": "ਬਹੁਤ ਵਧੀਆ! ਤੁਸੀਂ ਜੋ ਉਤਪਾਦ ਦਿਖਾਉਣਾ ਚਾਹੁੰਦੇ ਹੋ, ਉਸਦਾ ਨਾਮ ਕੀ ਹੈ?",
+        "question_hi": "बहुत अच्छा! आप जो उत्पाद दिखाना चाहते हैं, उसका नाम क्या है?",
+        "field": "product_name",
+        "required": True
+    },
+    {
+        "step": "materials",
+        "question_en": "What materials did you use to make this product?",
+        "question_pa": "ਇਸ ਉਤਪਾਦ ਨੂੰ ਬਣਾਉਣ ਲਈ ਤੁਸੀਂ ਕਿਹੜੀ ਸਮੱਗਰੀ ਦੀ ਵਰਤੋਂ ਕੀਤੀ?",
+        "question_hi": "इस उत्पाद को बनाने के लिए आपने किस सामग्री का उपयोग किया?",
+        "field": "materials",
+        "required": True
+    },
+    {
+        "step": "process",
+        "question_en": "Can you briefly describe how you made it? What techniques did you use?",
+        "question_pa": "ਕੀ ਤੁਸੀਂ ਸੰਖੇਪ ਵਿੱਚ ਦੱਸ ਸਕਦੇ ਹੋ ਕਿ ਤੁਸੀਂ ਇਸਨੂੰ ਕਿਵੇਂ ਬਣਾਇਆ? ਤੁਸੀਂ ਕਿਹੜੀਆਂ ਤਕਨੀਕਾਂ ਦੀ ਵਰਤੋਂ ਕੀਤੀ?",
+        "question_hi": "क्या आप संक्षेप में बता सकते हैं कि आपने इसे कैसे बनाया? आपने कौन सी तकनीकों का उपयोग किया?",
+        "field": "process",
+        "required": True
+    },
+    {
+        "step": "time_taken",
+        "question_en": "How long did it take to make this product?",
+        "question_pa": "ਇਸ ਉਤਪਾਦ ਨੂੰ ਬਣਾਉਣ ਵਿੱਚ ਕਿੰਨਾ ਸਮਾਂ ਲੱਗਿਆ?",
+        "question_hi": "इस उत्पाद को बनाने में कितना समय लगा?",
+        "field": "time_taken",
+        "required": False
+    },
+    {
+        "step": "special_features",
+        "question_en": "What makes this product special or unique?",
+        "question_pa": "ਇਸ ਉਤਪਾਦ ਨੂੰ ਖਾਸ ਜਾਂ ਵਿਲੱਖਣ ਕੀ ਬਣਾਉਂਦਾ ਹੈ?",
+        "question_hi": "इस उत्पाद को विशेष या अद्वितीय क्या बनाता है?",
+        "field": "special_features",
+        "required": True
+    },
+    {
+        "step": "dimensions",
+        "question_en": "What are the dimensions or size of the product?",
+        "question_pa": "ਉਤਪਾਦ ਦੇ ਆਯਾਮ ਜਾਂ ਆਕਾਰ ਕੀ ਹਨ?",
+        "question_hi": "उत्पाद के आयाम या आकार क्या हैं?",
+        "field": "dimensions",
+        "required": False
+    },
+    {
+        "step": "colors",
+        "question_en": "What colors are available, or what colors did you use?",
+        "question_pa": "ਕਿਹੜੇ ਰੰਗ ਉਪਲਬਧ ਹਨ, ਜਾਂ ਤੁਸੀਂ ਕਿਹੜੇ ਰੰਗ ਵਰਤੇ?",
+        "question_hi": "कौन से रंग उपलब्ध हैं, या आपने कौन से रंग इस्तेमाल किए?",
+        "field": "colors",
+        "required": False
+    },
+    {
+        "step": "price_range",
+        "question_en": "What is the price or price range for this product?",
+        "question_pa": "ਇਸ ਉਤਪਾਦ ਦੀ ਕੀਮਤ ਜਾਂ ਕੀਮਤ ਦੀ ਰੇਂਜ ਕੀ ਹੈ?",
+        "question_hi": "इस उत्पाद की कीमत या मूल्य सीमा क्या है?",
+        "field": "price_range",
+        "required": False
+    },
+    {
+        "step": "usage",
+        "question_en": "How can customers use this product? What is it best for?",
+        "question_pa": "ਗਾਹਕ ਇਸ ਉਤਪਾਦ ਦੀ ਵਰਤੋਂ ਕਿਵੇਂ ਕਰ ਸਕਦੇ ਹਨ? ਇਹ ਕਿਸ ਲਈ ਸਭ ਤੋਂ ਵਧੀਆ ਹੈ?",
+        "question_hi": "ग्राहक इस उत्पाद का उपयोग कैसे कर सकते हैं? यह किसके लिए सबसे अच्छा है?",
+        "field": "usage",
+        "required": False
+    },
+    {
+        "step": "completion",
+        "question_en": "Perfect! I have all the information. Would you like to upload an image of your product now?",
+        "question_pa": "ਸੰਪੂਰਨ! ਮੇਰੇ ਕੋਲ ਸਾਰੀ ਜਾਣਕਾਰੀ ਹੈ। ਕੀ ਤੁਸੀਂ ਹੁਣ ਆਪਣੇ ਉਤਪਾਦ ਦੀ ਤਸਵੀਰ ਅੱਪਲੋਡ ਕਰਨਾ ਚਾਹੋਗੇ?",
+        "question_hi": "बिल्कुल सही! मेरे पास सारी जानकारी है। क्या आप अब अपने उत्पाद की तस्वीर अपलोड करना चाहेंगे?",
+        "field": "image_confirmation",
+        "required": False
+    }
+]
+
+
 # ==================== HELPER FUNCTIONS ====================
 
 def allowed_file(filename):
@@ -348,6 +275,127 @@ def get_current_user():
     return None
 
 
+def translate_to_punjabi(english_text):
+    """Translate English text to Punjabi"""
+    try:
+        url = "https://translation.googleapis.com/language/translate/v2"
+        params = {
+            'key': TRANSLATION_API_KEY,
+            'q': english_text,
+            'source': 'en',
+            'target': 'pa',
+            'format': 'text'
+        }
+        
+        response = requests.post(url, params=params, timeout=10)
+        
+        if response.status_code == 200:
+            result = response.json()
+            return result['data']['translations'][0]['translatedText']
+        print(f"[Translation Error] Status {response.status_code}: {response.text}")
+        return None
+    except Exception as e:
+        print(f"Translation error: {str(e)}")
+        return None
+
+
+def translate_to_english(punjabi_text):
+    """Translate Punjabi text to English"""
+    try:
+        url = "https://translation.googleapis.com/language/translate/v2"
+        params = {
+            'key': TRANSLATION_API_KEY,
+            'q': punjabi_text,
+            'source': 'pa',
+            'target': 'en',
+            'format': 'text'
+        }
+        
+        response = requests.post(url, params=params, timeout=10)
+        
+        if response.status_code == 200:
+            result = response.json()
+            return result['data']['translations'][0]['translatedText']
+        print(f"[Translation Error] Status {response.status_code}: {response.text}")
+        return None
+    except Exception as e:
+        print(f"Translation error: {str(e)}")
+        return None
+
+
+def text_to_speech_punjabi(text, output_filename):
+    """CRITICAL FIX: Converts text to speech, prioritizing dedicated Punjabi voice."""
+    try:
+        synthesis_input = texttospeech.SynthesisInput(text=text)
+        
+        # Priority 1: Dedicated Punjabi voice (Wavenet B)
+        # Priority 2: High-quality Hindi voice (Wavenet D)
+        voice_configs = [
+            {
+                "language_code": "pa-IN",
+                "name": "pa-IN-Wavenet-B", 
+                "ssml_gender": texttospeech.SsmlVoiceGender.FEMALE
+            },
+            {
+                "language_code": "hi-IN",
+                "name": "hi-IN-Wavenet-D",
+                "ssml_gender": texttospeech.SsmlVoiceGender.FEMALE
+            },
+            {
+                "language_code": "hi-IN",
+                "name": "hi-IN-Standard-A",
+                "ssml_gender": texttospeech.SsmlVoiceGender.FEMALE
+            },
+        ]
+        
+        response = None
+        last_error = None
+        
+        for voice_config in voice_configs:
+            try:
+                voice = texttospeech.VoiceSelectionParams(
+                    language_code=voice_config["language_code"],
+                    name=voice_config.get("name"),
+                    ssml_gender=voice_config["ssml_gender"]
+                )
+                
+                audio_config = texttospeech.AudioConfig(
+                    audio_encoding=texttospeech.AudioEncoding.MP3,
+                    speaking_rate=0.9, 
+                    pitch=0.0,
+                    volume_gain_db=0.0
+                )
+                
+                response = tts_client.synthesize_speech(
+                    input=synthesis_input,
+                    voice=voice,
+                    audio_config=audio_config
+                )
+                
+                print(f"[TTS] Success with voice: {voice_config.get('name', 'default')}")
+                break
+                
+            except Exception as e:
+                last_error = e
+                print(f"[TTS] Voice {voice_config.get('name')} failed: {str(e)}")
+                continue
+        
+        if not response:
+            raise last_error or Exception("All voice configurations failed")
+        
+        output_path = os.path.join(app.config['AUDIO_FOLDER'], output_filename)
+        
+        with open(output_path, 'wb') as out:
+            out.write(response.audio_content)
+        
+        print(f"[TTS] Audio saved: {output_path} ({len(response.audio_content)} bytes)")
+        return output_filename
+        
+    except Exception as e:
+        print(f"[TTS] Text-to-speech error: {str(e)}")
+        return None
+
+
 # ==================== AUTHENTICATION ROUTES ====================
 
 @app.route('/api/signup', methods=['POST'])
@@ -355,7 +403,6 @@ def signup():
     try:
         data = request.get_json()
         
-        # Validate required fields
         required_fields = ['email', 'password']
         for field in required_fields:
             if not data.get(field):
@@ -364,14 +411,12 @@ def signup():
         email = data.get('email')
         username = data.get('username') or email.split('@')[0]
         
-        # Check if user already exists
         if User.query.filter_by(email=email).first():
             return jsonify({'error': 'Email already exists'}), 409
         
         if User.query.filter_by(username=username).first():
             return jsonify({'error': 'Username already exists'}), 409
 
-        # Create new user
         new_user = User(
             username=username,
             email=email,
@@ -386,8 +431,10 @@ def signup():
         db.session.add(new_user)
         db.session.commit()
         
-        # Auto-login after signup
         session['user_id'] = new_user.id
+        session.modified = True
+        
+        print(f"[AUTH] User created and logged in: {new_user.email}, session_id: {session.get('user_id')}")
         
         return jsonify({
             'message': 'User created successfully!',
@@ -396,6 +443,7 @@ def signup():
         
     except Exception as e:
         db.session.rollback()
+        print(f"[AUTH] Signup error: {str(e)}")
         return jsonify({'error': str(e)}), 500
 
 
@@ -406,6 +454,8 @@ def login():
         email = data.get('email')
         password = data.get('password')
         
+        print(f"[AUTH] Login attempt for: {email}")
+        
         if not email or not password:
             return jsonify({'error': 'Email and password are required'}), 400
         
@@ -413,284 +463,345 @@ def login():
         
         if user and user.check_password(password):
             session['user_id'] = user.id
+            session.modified = True
+            
+            print(f"[AUTH] Login successful: {email}, session_id: {session.get('user_id')}")
+            print(f"[AUTH] Session data: {dict(session)}")
+            
             return jsonify({
                 'message': 'Login successful!',
                 'user': user.to_dict()
             }), 200
         
+        print(f"[AUTH] Login failed: Invalid credentials for {email}")
         return jsonify({'error': 'Invalid credentials'}), 401
         
     except Exception as e:
+        print(f"[AUTH] Login error: {str(e)}")
         return jsonify({'error': str(e)}), 500
 
 
 @app.route('/api/logout', methods=['POST'])
 def logout():
+    user_id = session.get('user_id')
     session.pop('user_id', None)
+    session.modified = True
+    print(f"[AUTH] User {user_id} logged out")
     return jsonify({'message': 'Logout successful!'}), 200
 
 
 @app.route('/api/me', methods=['GET'])
 def get_current_user_info():
+    print(f"[AUTH] /api/me called - Session data: {dict(session)}")
+    print(f"[AUTH] user_id in session: {session.get('user_id')}")
+    
     user = get_current_user()
     if user:
+        print(f"[AUTH] User found: {user.email}")
         return jsonify({'user': user.to_dict()}), 200
+    
+    print(f"[AUTH] No user found in session")
     return jsonify({'error': 'Not authenticated'}), 401
 
 
-# ==================== MAIN APPLICATION ROUTES ====================
+# DEBUG ENDPOINT - Remove in production
+@app.route('/api/debug/session', methods=['GET'])
+def debug_session():
+    return jsonify({
+        'session_data': dict(session),
+        'user_id': session.get('user_id'),
+        'has_user': get_current_user() is not None,
+        'user_email': get_current_user().email if get_current_user() else None
+    }), 200
+
+
+# ==================== CONVERSATIONAL FLOW ROUTES ====================
+
+@app.route('/api/conversation/start', methods=['POST'])
+def start_conversation():
+    """Start a new conversation session"""
+    try:
+        print(f"[CONV] Start conversation - Session: {dict(session)}")
+        
+        user = get_current_user()
+        if not user:
+            print(f"[CONV] No user found - user_id: {session.get('user_id')}")
+            return jsonify({'error': 'Not authenticated'}), 401
+        
+        print(f"[CONV] User authenticated: {user.email}")
+        
+        session_id = f"conv_{user.id}_{int(time.time())}"
+        
+        conversation_check = Conversation.query.filter_by(session_id=session_id).first()
+        if conversation_check:
+             db.session.delete(conversation_check)
+             db.session.commit()
+        
+        conversation = Conversation(
+            user_id=user.id,
+            session_id=session_id,
+            current_step="greeting",
+            collected_info=json.dumps({}),
+            conversation_data=json.dumps([])
+        )
+        
+        db.session.add(conversation)
+        db.session.commit()
+        
+        first_question = CONVERSATION_FLOW[0]
+        question_text = first_question.get('question_pa', first_question['question_en'])
+        
+        audio_filename = f"{session_id}_greeting.mp3"
+        audio_file = text_to_speech_punjabi(question_text, audio_filename)
+        
+        print(f"[CONV] Conversation started: {session_id}")
+        
+        return jsonify({
+            'session_id': session_id,
+            'question': first_question['question_pa'],
+            'question_en': first_question['question_en'],
+            'step': 'greeting',
+            'audio_url': f'/audio/{audio_filename}' if audio_file else None,
+            'progress': 0
+        }), 200
+        
+    except Exception as e:
+        db.session.rollback()
+        print(f"[CONV] Error starting conversation: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/conversation/respond', methods=['POST'])
+def respond_to_conversation():
+    """Process user's audio response and ask next question"""
+    try:
+        user = get_current_user()
+        if not user:
+            return jsonify({'error': 'Not authenticated'}), 401
+        
+        session_id = request.form.get('session_id')
+        
+        if not session_id:
+            return jsonify({'error': 'session_id is required'}), 400
+        
+        conversation = Conversation.query.filter_by(
+            session_id=session_id,
+            user_id=user.id
+        ).first()
+        
+        if not conversation:
+            return jsonify({'error': 'Conversation not found'}), 404
+        
+        if 'audio' not in request.files:
+            return jsonify({'error': 'No audio file provided'}), 400
+        
+        audio_file = request.files['audio']
+        
+        audio_content = audio_file.read()
+        audio = speech.RecognitionAudio(content=audio_content)
+        
+        config = speech.RecognitionConfig(
+            encoding=speech.RecognitionConfig.AudioEncoding.WEBM_OPUS,
+            language_code='pa-IN',
+            enable_automatic_punctuation=True,
+        )
+        
+        response = speech_client.recognize(config=config, audio=audio)
+        
+        punjabi_text = ""
+        for result in response.results:
+            punjabi_text += result.alternatives[0].transcript + " "
+        
+        punjabi_text = punjabi_text.strip()
+        
+        if not punjabi_text:
+            return jsonify({'error': 'Could not understand the audio'}), 400
+        
+        # Translate to English
+        english_text = translate_to_english(punjabi_text)
+        
+        # Get current step
+        current_step_index = next(
+            (i for i, s in enumerate(CONVERSATION_FLOW) if s['step'] == conversation.current_step),
+            0
+        )
+        current_step = CONVERSATION_FLOW[current_step_index]
+        
+        # Save the response
+        collected_info = json.loads(conversation.collected_info)
+        collected_info[current_step['field']] = {
+            'punjabi': punjabi_text,
+            'english': english_text
+        }
+        
+        # Update conversation data
+        conv_data = json.loads(conversation.conversation_data)
+        conv_data.append({
+            'step': current_step['step'],
+            'question': current_step['question_pa'],
+            'answer_pa': punjabi_text,
+            'answer_en': english_text,
+            'timestamp': datetime.utcnow().isoformat()
+        })
+        
+        conversation.collected_info = json.dumps(collected_info)
+        conversation.conversation_data = json.dumps(conv_data)
+        
+        # Move to next step
+        next_step_index = current_step_index + 1
+        
+        if next_step_index >= len(CONVERSATION_FLOW):
+            # Conversation complete
+            conversation.is_complete = True
+            conversation.current_step = "completed"
+            db.session.commit()
+            
+            return jsonify({
+                'completed': True,
+                'message': 'Conversation completed successfully!',
+                'collected_info': collected_info,
+                'progress': 100
+            }), 200
+        
+        # Get next question
+        next_step = CONVERSATION_FLOW[next_step_index]
+        conversation.current_step = next_step['step']
+        db.session.commit()
+        
+        # Generate audio for next question 
+        next_question_text = next_step.get('question_pa', next_step['question_en'])
+        audio_filename = f"{session_id}_{next_step['step']}.mp3"
+        audio_file = text_to_speech_punjabi(next_question_text, audio_filename)
+        
+        progress = int((next_step_index / len(CONVERSATION_FLOW)) * 100)
+        
+        return jsonify({
+            'completed': False,
+            'user_response_pa': punjabi_text,
+            'user_response_en': english_text,
+            'next_question': next_step['question_pa'],
+            'next_question_en': next_step['question_en'],
+            'step': next_step['step'],
+            'audio_url': f'/audio/{audio_filename}' if audio_file else None,
+            'progress': progress
+        }), 200
+        
+    except Exception as e:
+        print(f"Error in conversation response: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/conversation/<session_id>', methods=['GET'])
+def get_conversation(session_id):
+    """Get conversation details"""
+    try:
+        user = get_current_user()
+        if not user:
+            return jsonify({'error': 'Not authenticated'}), 401
+        
+        conversation = Conversation.query.filter_by(
+            session_id=session_id,
+            user_id=user.id
+        ).first()
+        
+        if not conversation:
+            return jsonify({'error': 'Conversation not found'}), 404
+        
+        return jsonify(conversation.to_dict()), 200
+        
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/audio/<filename>')
+def serve_audio(filename):
+    """Serve audio files"""
+    try:
+        return send_from_directory(
+            app.config['AUDIO_FOLDER'], 
+            filename,
+            mimetype='audio/mpeg'
+        )
+    except FileNotFoundError:
+        return jsonify({'error': 'Audio file not found'}), 404
+
+
+# ==================== ORIGINAL ROUTES (RETAINED) ====================
 
 @app.route('/api/transcribe', methods=['POST'])
 def transcribe_audio():
-    """Transcribe Punjabi audio to text (without translation)"""
+    """Transcribe Punjabi audio to text"""
     try:
         if 'audio' not in request.files:
-            print("ERROR: No audio file in request")
             return jsonify({'error': 'No audio file provided'}), 400
 
         audio_file = request.files['audio']
         
         if audio_file.filename == '':
-            print("ERROR: Empty filename")
             return jsonify({'error': 'No selected file'}), 400
 
-        punjabi_text = ""
+        audio_content = audio_file.read()
+        audio = speech.RecognitionAudio(content=audio_content)
+
+        config = speech.RecognitionConfig(
+            encoding=speech.RecognitionConfig.AudioEncoding.WEBM_OPUS,
+            language_code='pa-IN',
+            enable_automatic_punctuation=True,
+        )
+
+        response = speech_client.recognize(config=config, audio=audio)
         
-        # Speech-to-Text: Punjabi audio to text
-        try:
-            audio_content = audio_file.read()
-            print(f"Audio file size: {len(audio_content)} bytes")
-            
-            if len(audio_content) < 100:
-                return jsonify({'error': 'Audio file is too small. Please record for at least 1 second.'}), 400
-            
-            audio = speech.RecognitionAudio(content=audio_content)
-
-            # Try multiple configurations for better compatibility
-            configs_to_try = [
-                speech.RecognitionConfig(
-                    encoding=speech.RecognitionConfig.AudioEncoding.WEBM_OPUS,
-                    sample_rate_hertz=48000,
-                    language_code='pa-IN',
-                    enable_automatic_punctuation=True,
-                    use_enhanced=True,
-                ),
-                speech.RecognitionConfig(
-                    encoding=speech.RecognitionConfig.AudioEncoding.WEBM_OPUS,
-                    language_code='pa-IN',
-                    enable_automatic_punctuation=True,
-                ),
-                speech.RecognitionConfig(
-                    encoding=speech.RecognitionConfig.AudioEncoding.OGG_OPUS,
-                    language_code='pa-IN',
-                    enable_automatic_punctuation=True,
-                ),
-            ]
-
-            last_error = None
-            for config in configs_to_try:
-                try:
-                    print(f"Trying config with encoding: {config.encoding}")
-                    response = speech_client.recognize(config=config, audio=audio)
-                    
-                    if response.results:
-                        for result in response.results:
-                            punjabi_text += result.alternatives[0].transcript + " "
-                        break
-                except Exception as e:
-                    last_error = e
-                    print(f"Config failed: {str(e)}")
-                    continue
-            
-            if not punjabi_text and last_error:
-                raise last_error
-                
-            punjabi_text = punjabi_text.strip()
-
-        except Exception as e:
-            error_msg = str(e)
-            print(f"Speech recognition error: {error_msg}")
-            
-            # Provide more helpful error messages
-            if "quota" in error_msg.lower():
-                return jsonify({'error': 'API quota exceeded. Please check your Google Cloud billing.'}), 500
-            elif "credentials" in error_msg.lower():
-                return jsonify({'error': 'Authentication error. Please check credentials.json file.'}), 500
-            else:
-                return jsonify({'error': f'Speech recognition error: {error_msg}'}), 500
+        punjabi_text = ""
+        for result in response.results:
+            punjabi_text += result.alternatives[0].transcript + " "
+        
+        punjabi_text = punjabi_text.strip()
 
         if not punjabi_text:
-            return jsonify({'error': 'Could not transcribe audio. Please speak clearly in Punjabi and try again.'}), 400
+            return jsonify({'error': 'Could not transcribe audio'}), 400
 
-        print(f"Transcribed text: {punjabi_text}")
-        return jsonify({
-            'punjabi_text': punjabi_text
-        }), 200
+        return jsonify({'punjabi_text': punjabi_text}), 200
 
     except Exception as e:
-        print(f"Server error: {str(e)}")
-        return jsonify({'error': f'Server error: {str(e)}'}), 500
+        return jsonify({'error': str(e)}), 500
 
 
 @app.route('/api/translate', methods=['POST'])
-def translate_text():
-    """Translate Punjabi text to English using Cloud Translation API with API key"""
+def translate_text_old():
+    """Translate Punjabi text to English"""
     try:
         data = request.get_json()
-        
-        if not data:
-            return jsonify({'error': 'No JSON data provided'}), 400
-            
         punjabi_text = data.get('punjabi_text')
         
         if not punjabi_text:
-            return jsonify({'error': 'punjabi_text field is required'}), 400
+            return jsonify({'error': 'punjabi_text is required'}), 400
+
+        english_text = translate_to_english(punjabi_text)
         
-        if not punjabi_text.strip():
-            return jsonify({'error': 'punjabi_text cannot be empty'}), 400
+        if not english_text:
+            return jsonify({'error': 'Translation failed'}), 500
 
-        # Check if API key is configured
-        if not TRANSLATION_API_KEY:
-            return jsonify({'error': 'Translation API key not configured'}), 500
-
-        print(f"[TRANSLATE] Input: {punjabi_text[:50]}...")
-
-        # Use Google Cloud Translation API v2 with API key
-        try:
-            url = "https://translation.googleapis.com/language/translate/v2"
-            
-            params = {
-                'key': TRANSLATION_API_KEY,
-                'q': punjabi_text,
-                'source': 'pa',  # Punjabi
-                'target': 'en',  # English
-                'format': 'text'
-            }
-            
-            print(f"[TRANSLATE] Calling Translation API...")
-            response = requests.post(url, params=params, timeout=10)
-            
-            # Check for API errors
-            if response.status_code != 200:
-                error_data = response.json() if response.text else {}
-                error_message = error_data.get('error', {}).get('message', 'Unknown error')
-                print(f"[TRANSLATE] API Error: {response.status_code} - {error_message}")
-                
-                if response.status_code == 403:
-                    return jsonify({
-                        'error': 'API key invalid or lacks permissions',
-                        'details': error_message
-                    }), 403
-                elif response.status_code == 400:
-                    return jsonify({
-                        'error': 'Bad request',
-                        'details': error_message
-                    }), 400
-                else:
-                    return jsonify({
-                        'error': 'Translation failed',
-                        'details': error_message
-                    }), response.status_code
-            
-            # Parse successful response
-            result = response.json()
-            
-            if 'data' not in result or 'translations' not in result['data']:
-                print(f"[TRANSLATE] Unexpected response format: {result}")
-                return jsonify({'error': 'Invalid translation response format'}), 500
-            
-            english_text = result['data']['translations'][0]['translatedText']
-            
-            print(f"[TRANSLATE] Output: {english_text[:50]}...")
-
-        except requests.Timeout:
-            print(f"[TRANSLATE] Request timeout")
-            return jsonify({'error': 'Translation request timed out'}), 504
-        except requests.RequestException as e:
-            print(f"[TRANSLATE] Request error: {str(e)}")
-            return jsonify({'error': f'Translation request failed: {str(e)}'}), 500
-        except (KeyError, IndexError) as e:
-            print(f"[TRANSLATE] Response parsing error: {str(e)}")
-            return jsonify({'error': 'Could not parse translation response'}), 500
-
-        # Save to database if user is logged in
         user = get_current_user()
         if user:
-            try:
-                content = Content(
-                    user_id=user.id,
-                    punjabi_text=punjabi_text,
-                    english_text=english_text
-                )
-                db.session.add(content)
-                db.session.commit()
-            except Exception as db_error:
-                print(f"[TRANSLATE] DB error: {str(db_error)}")
-                db.session.rollback()
+            content = Content(
+                user_id=user.id,
+                punjabi_text=punjabi_text,
+                english_text=english_text
+            )
+            db.session.add(content)
+            db.session.commit()
 
         return jsonify({
             'punjabi_text': punjabi_text,
-            'english_text': english_text,
-            'success': True
+            'english_text': english_text
         }), 200
 
     except Exception as e:
-        print(f"[TRANSLATE] Unexpected error: {str(e)}")
-        return jsonify({
-            'error': 'Server error',
-            'details': str(e)
-        }), 500
-
-
-# ==================== ADD TEST ENDPOINT ====================
-
-@app.route('/api/test_translation', methods=['GET'])
-def test_translation():
-    """Test endpoint to verify Translation API key works"""
-    try:
-        if not TRANSLATION_API_KEY:
-            return jsonify({
-                'success': False,
-                'error': 'TRANSLATION_API_KEY not found in environment variables'
-            }), 500
-
-        # Test with a simple Punjabi phrase
-        test_text = "ਸਤ ਸ੍ਰੀ ਅਕਾਲ"  # Hello in Punjabi
-        
-        url = "https://translation.googleapis.com/language/translate/v2"
-        params = {
-            'key': TRANSLATION_API_KEY,
-            'q': test_text,
-            'source': 'pa',
-            'target': 'en',
-            'format': 'text'
-        }
-        
-        response = requests.post(url, params=params, timeout=10)
-        
-        if response.status_code == 200:
-            result = response.json()
-            translated = result['data']['translations'][0]['translatedText']
-            return jsonify({
-                'success': True,
-                'original': test_text,
-                'translated': translated,
-                'message': 'Translation API is working correctly!'
-            }), 200
-        else:
-            error_data = response.json() if response.text else {}
-            return jsonify({
-                'success': False,
-                'status_code': response.status_code,
-                'error': error_data
-            }), response.status_code
-            
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
-
+        return jsonify({'error': str(e)}), 500
 
 
 @app.route('/api/upload_image', methods=['POST'])
@@ -705,18 +816,15 @@ def upload_image():
             return jsonify({'error': 'No selected file'}), 400
         
         if not allowed_file(file.filename):
-            return jsonify({'error': 'Invalid file type. Allowed types: png, jpg, jpeg, gif, webp'}), 400
+            return jsonify({'error': 'Invalid file type'}), 400
         
-        # Generate unique filename
         timestamp = int(time.time())
-        original_filename = secure_filename(file.filename)
-        filename = f"{timestamp}_{original_filename}"
+        filename = f"{timestamp}_{secure_filename(file.filename)}"
         filepath = os.path.join(app.config['UPLOAD_FOLDER'], filename)
         
         file.save(filepath)
         
-        # Use environment variable for base URL in production
-        base_url = os.getenv('BASE_URL', 'http://127.0.0.1:5000')
+        base_url = os.getenv('BASE_URL', 'http://127.0.0.1:5001')
         image_url = f'{base_url}/uploads/{filename}'
         
         return jsonify({
@@ -742,121 +850,111 @@ def generate_content():
     """Generate product description and captions using Gemini"""
     try:
         data = request.get_json()
+        
+        session_id = data.get('session_id')
         image_url = data.get('image_url')
         english_text = data.get('english_text')
 
+        if session_id:
+            user = get_current_user()
+            user_id = user.id if user else 1
+            
+            conversation = Conversation.query.filter_by(
+                session_id=session_id,
+                user_id=user_id
+            ).first()
+            
+            if not conversation:
+                return jsonify({'error': 'Conversation not found'}), 404
+            
+            collected_info = json.loads(conversation.collected_info)
+            
+            product_details = []
+            for field, value in collected_info.items():
+                if isinstance(value, dict) and 'english' in value:
+                    product_details.append(f"{field.replace('_', ' ').title()}: {value['english']}")
+            
+            english_text = " | ".join(product_details)
+        
         if not english_text:
-            return jsonify({'error': 'English text is required'}), 400
+            return jsonify({'error': 'English text or session_id is required'}), 400
 
-        # Check if Gemini API key is configured
         gemini_key = os.environ.get('GEMINI_API_KEY')
         if not gemini_key:
             return jsonify({'error': 'Gemini API key not configured'}), 500
 
-        print(f"[CONTENT] Generating content for: {english_text[:50]}...")
-        if image_url:
-            print(f"[CONTENT] With image: {image_url}")
+        print(f"[CONTENT] Generating content for: {english_text[:100]}...")
 
-        # Create the prompt
-        prompt = f"""Based on the following artisan product description: '{english_text}', generate:
+        prompt = f"""Based on the following artisan product information: 
 
-1. A professional product description (2-3 sentences, engaging and suitable for e-commerce)
-2. Three different social media captions (each 1-2 sentences with relevant hashtags)
+{english_text}
+
+Generate:
+
+1. A professional, engaging product description (3-4 sentences)
+2. Three different social media captions:
+    - Caption 1: Instagram-style (emotional, visual, with emojis)
+    - Caption 2: Facebook-style (community-focused, storytelling)
+    - Caption 3: LinkedIn-style (professional, craftsmanship-focused)
 
 Format your response EXACTLY as follows:
 Description:
-[Your product description here]
+[Your detailed product description here]
 
 Captions:
-1. [First caption with hashtags]
-2. [Second caption with hashtags]
-3. [Third caption with hashtags]
+1. [Instagram caption with emojis and hashtags like #kalakaar #handmade #artisan]
+2. [Facebook caption with storytelling and hashtags]
+3. [LinkedIn caption with professional tone and hashtags]"""
 
-Make sure to include hashtags like #kalakaar, #artisan, #handmade, and other relevant ones."""
-
-        # Use Gemini 2.5 models (available in your API key)
         models_to_try = [
-            'models/gemini-2.5-flash',  # Fast and efficient
-            'models/gemini-2.5-flash-preview-05-20',
-            'models/gemini-2.5-pro-preview-03-25',  # More powerful
+            'models/gemini-2.0-flash-exp',
+            'models/gemini-1.5-flash',
+            'models/gemini-1.5-pro',
         ]
         
         response = None
-        last_error = None
         working_model = None
         
         for model_name in models_to_try:
             try:
-                print(f"[CONTENT] Trying model: {model_name}")
                 model = genai.GenerativeModel(model_name)
                 
                 if image_url:
-                    # Try with image
                     try:
                         image_response = requests.get(image_url, timeout=10)
-                        if image_response.status_code != 200:
-                            print(f"[CONTENT] Failed to fetch image")
-                            continue
-                        
-                        image_bytes = io.BytesIO(image_response.content)
-                        response = model.generate_content([
-                            prompt,
-                            {'mime_type': 'image/jpeg', 'data': image_bytes.read()}
-                        ])
-                        
-                    except Exception as img_error:
-                        print(f"[CONTENT] Image processing error: {str(img_error)}")
-                        # Try without image
+                        if image_response.status_code == 200:
+                            image_bytes = io.BytesIO(image_response.content)
+                            response = model.generate_content([
+                                prompt,
+                                {'mime_type': 'image/jpeg', 'data': image_bytes.read()}
+                            ])
+                        else:
+                            response = model.generate_content(prompt)
+                    except:
                         response = model.generate_content(prompt)
                 else:
-                    # Text only
                     response = model.generate_content(prompt)
                 
-                # Check if response is valid
                 if response and response.text:
                     working_model = model_name
-                    print(f"[CONTENT] ✓ Success with model: {model_name}")
                     break
-                    
             except Exception as e:
-                last_error = e
-                error_msg = str(e)
-                print(f"[CONTENT] ✗ Model {model_name} failed: {error_msg}")
-                
-                # Don't try more models if it's an API key issue
-                if "api key" in error_msg.lower() or "invalid" in error_msg.lower():
-                    return jsonify({
-                        'error': 'Invalid Gemini API key',
-                        'details': 'Please generate a new API key at https://aistudio.google.com/app/apikey'
-                    }), 403
-                
+                print(f"[CONTENT] Model {model_name} failed: {str(e)}")
                 continue
         
-        # If no model worked
         if not response or not response.text:
-            error_msg = str(last_error) if last_error else "All models failed"
-            print(f"[CONTENT] All models failed. Last error: {error_msg}")
-            return jsonify({
-                'error': 'Content generation failed',
-                'details': error_msg,
-                'solution': 'Please generate a new Gemini API key at https://aistudio.google.com/app/apikey'
-            }), 500
+            return jsonify({'error': 'Content generation failed'}), 500
         
-        # Parse the generated text
         generated_text = response.text
-        print(f"[CONTENT] Generated {len(generated_text)} characters")
         
-        # Split by "Captions:" to separate description and captions
         if 'Captions:' in generated_text:
             parts = generated_text.split('Captions:')
             description = parts[0].replace('Description:', '').strip()
             captions_raw = parts[1].strip()
         else:
-            # Fallback if format is not as expected
             lines = generated_text.split('\n')
             description = ' '.join(lines[:3]) if len(lines) >= 3 else generated_text
             captions_raw = '\n'.join(lines[3:]) if len(lines) > 3 else "1. Authentic handmade craft #kalakaar #artisan\n2. Supporting local artisans #handmade\n3. Traditional craftsmanship #madewithlove"
-            print("[CONTENT] Used fallback caption format")
         
         generated_content = {
             'description': description,
@@ -864,135 +962,61 @@ Make sure to include hashtags like #kalakaar, #artisan, #handmade, and other rel
             'model_used': working_model
         }
 
-        # Save to database if user is logged in
         user = get_current_user()
         if user:
             try:
-                content = Content.query.filter_by(
+                content = Content(
                     user_id=user.id,
-                    english_text=english_text
-                ).first()
-                
-                if content:
-                    content.image_url = image_url
-                    content.generated_description = description
-                    content.generated_captions = captions_raw
-                else:
-                    content = Content(
-                        user_id=user.id,
-                        english_text=english_text,
-                        image_url=image_url,
-                        generated_description=description,
-                        generated_captions=captions_raw
-                    )
-                    db.session.add(content)
-                
+                    english_text=english_text,
+                    image_url=image_url,
+                    generated_description=description,
+                    generated_captions=captions_raw
+                )
+                db.session.add(content)
                 db.session.commit()
             except Exception as db_error:
                 print(f"[CONTENT] DB error: {str(db_error)}")
                 db.session.rollback()
 
-        print("[CONTENT] ✓ Content generation successful")
         return jsonify(generated_content), 200
         
     except Exception as e:
-        print(f"[CONTENT] Unexpected error: {str(e)}")
-        import traceback
-        traceback.print_exc()
-        return jsonify({
-            'error': 'Server error',
-            'details': str(e)
-        }), 500
+        print(f"[CONTENT] Error: {str(e)}")
+        return jsonify({'error': str(e)}), 500
 
 
-# ==================== TEST ENDPOINTS ====================
-
-@app.route('/api/test_gemini', methods=['GET'])
-def test_gemini():
-    """Test which Gemini models are available"""
+@app.route('/api/conversation/generate', methods=['POST'])
+def generate_from_conversation():
+    """Generate content from conversation session"""
     try:
-        gemini_key = os.environ.get('GEMINI_API_KEY')
+        data = request.get_json()
+        session_id = data.get('session_id')
+        image_url = data.get('image_url')
         
-        if not gemini_key:
-            return jsonify({
-                'success': False,
-                'error': 'GEMINI_API_KEY not found in .env file'
-            }), 500
-
-        results = []
-        models_to_test = [
-            'gemini-1.5-flash',
-            'gemini-1.5-pro',
-            'gemini-pro',
-            'gemini-pro-vision'
-        ]
+        if not session_id:
+            return jsonify({'error': 'session_id is required'}), 400
         
-        for model_name in models_to_test:
-            try:
-                model = genai.GenerativeModel(model_name)
-                response = model.generate_content("Say hello in one word")
-                
-                if response.text:
-                    results.append({
-                        'model': model_name,
-                        'status': 'working',
-                        'response': response.text
-                    })
-                else:
-                    results.append({
-                        'model': model_name,
-                        'status': 'empty_response'
-                    })
-            except Exception as e:
-                results.append({
-                    'model': model_name,
-                    'status': 'failed',
-                    'error': str(e)
-                })
+        user = get_current_user()
+        if not user:
+            return jsonify({'error': 'Not authenticated'}), 401
         
-        working_models = [r for r in results if r['status'] == 'working']
+        conversation = Conversation.query.filter_by(
+            session_id=session_id,
+            user_id=user.id
+        ).first()
         
-        return jsonify({
-            'success': len(working_models) > 0,
-            'working_models': [r['model'] for r in working_models],
-            'all_results': results,
-            'message': f'Found {len(working_models)} working model(s)' if working_models else 'No models working - please regenerate API key'
-        }), 200
-            
-    except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
-
-
-@app.route('/api/list_gemini_models', methods=['GET'])
-def list_gemini_models():
-    """List all available Gemini models for your API key"""
-    try:
-        models = genai.list_models()
-        available = []
+        if not conversation:
+            return jsonify({'error': 'Conversation not found'}), 404
         
-        for model in models:
-            available.append({
-                'name': model.name,
-                'display_name': model.display_name,
-                'description': getattr(model, 'description', 'No description'),
-                'supported_methods': model.supported_generation_methods
-            })
+        if not conversation.is_complete:
+            return jsonify({'error': 'Conversation is not complete yet'}), 400
         
-        return jsonify({
-            'success': True,
-            'count': len(available),
-            'models': available
-        }), 200
+        return generate_content()
         
     except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': str(e),
-            'message': 'Could not list models. API key might be invalid.'
-        }), 500
+        return jsonify({'error': str(e)}), 500
+
+
 @app.route('/api/content/<int:content_id>', methods=['DELETE'])
 def delete_content(content_id):
     user = get_current_user()
@@ -1011,6 +1035,82 @@ def delete_content(content_id):
         return jsonify({'error': str(e)}), 500
 
 
+# ==================== TEST ENDPOINTS ====================
+
+@app.route('/api/test_translation', methods=['GET'])
+def test_translation():
+    try:
+        if not TRANSLATION_API_KEY:
+            return jsonify({'success': False, 'error': 'API key not found'}), 500
+
+        test_text = "ਸਤ ਸ੍ਰੀ ਅਕਾਲ"
+        url = "https://translation.googleapis.com/language/translate/v2"
+        params = {
+            'key': TRANSLATION_API_KEY,
+            'q': test_text,
+            'source': 'pa',
+            'target': 'en',
+            'format': 'text'
+        }
+        
+        response = requests.post(url, params=params, timeout=10)
+        
+        if response.status_code == 200:
+            result = response.json()
+            return jsonify({
+                'success': True,
+                'original': test_text,
+                'translated': result['data']['translations'][0]['translatedText']
+            }), 200
+        else:
+            return jsonify({'success': False, 'error': response.json()}), response.status_code
+            
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/api/test_tts', methods=['POST'])
+def test_tts():
+    try:
+        data = request.get_json()
+        text = data.get('text', 'ਸਤ ਸ੍ਰੀ ਅਕਾਲ')
+        
+        filename = f"test_tts_{int(time.time())}.mp3"
+        audio_file = text_to_speech_punjabi(text, filename)
+        
+        if audio_file:
+            return jsonify({
+                'success': True,
+                'audio_url': f'/audio/{audio_file}',
+                'text': text
+            }), 200
+        else:
+            return jsonify({'success': False, 'error': 'TTS generation failed'}), 500
+            
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/api/test_gemini', methods=['GET'])
+def test_gemini():
+    try:
+        gemini_key = os.environ.get('GEMINI_API_KEY')
+        
+        if not gemini_key:
+            return jsonify({'success': False, 'error': 'API key not found'}), 500
+
+        model = genai.GenerativeModel('gemini-2.0-flash-exp')
+        response = model.generate_content("Say hello")
+        
+        if response.text:
+            return jsonify({'success': True, 'response': response.text}), 200
+        else:
+            return jsonify({'success': False, 'error': 'No response'}), 500
+            
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
 # ==================== HEALTH CHECK ====================
 
 @app.route('/api/health', methods=['GET'])
@@ -1025,7 +1125,7 @@ def health_check():
 
 @app.errorhandler(413)
 def request_entity_too_large(error):
-    return jsonify({'error': 'File too large. Maximum size is 10MB'}), 413
+    return jsonify({'error': 'File too large'}), 413
 
 
 @app.errorhandler(404)
@@ -1038,15 +1138,16 @@ def internal_error(error):
     return jsonify({'error': 'Internal server error'}), 500
 
 
-# ==================== APPLICATION STARTUP ====================
+# ==================== STARTUP ====================
 
 if __name__ == '__main__':
     with app.app_context():
         db.create_all()
-        print("Database tables created successfully!")
+        print("=" * 50)
+        print("✓ Database tables created!")
+        print("✓ Conversational AI enabled")
+        print("✓ Authentication ENABLED")
+        print("=" * 50)
         print("Server starting on http://127.0.0.1:5001")
     
     app.run(debug=True, host='0.0.0.0', port=5001)
-
-
-

@@ -10,6 +10,9 @@ import Dashboard from "./pages/Dashboard";
 import Studio from "./pages/Studio";
 import NotFound from "./pages/NotFound";
 
+
+// Add route
+<Route path="/studio" element={<Studio />} />
 const queryClient = new QueryClient();
 
 const App = () => (

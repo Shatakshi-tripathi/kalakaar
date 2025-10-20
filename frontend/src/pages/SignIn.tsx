@@ -1,21 +1,85 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, Star, Check } from "lucide-react";
+import { ArrowLeft, Star, Check, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
+import { useToast } from "@/hooks/use-toast";
+
+const API_BASE_URL = 'http://127.0.0.1:5001/api';
 
 const SignIn = () => {
   const navigate = useNavigate();
+  const { toast } = useToast();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState("");
 
-  const handleSignIn = (e: React.FormEvent) => {
+  const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
-    // TODO: Add actual authentication logic here
-    navigate("/studio");
+    setError("");
+
+    // Validation
+    if (!email || !password) {
+      setError("Email and password are required");
+      return;
+    }
+
+    setIsLoading(true);
+
+    try {
+      console.log('[SIGNIN] Attempting login for:', email);
+
+      const response = await fetch(`${API_BASE_URL}/login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include', // CRITICAL: This sends/receives cookies
+        body: JSON.stringify({
+          email: email,
+          password: password,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (response.ok) {
+        console.log('[SIGNIN] Success:', data);
+        
+        toast({
+          title: "Welcome back!",
+          description: `Signed in as ${email}`,
+        });
+
+        // Navigate to studio after successful login
+        setTimeout(() => {
+          navigate("/studio");
+        }, 500);
+      } else {
+        console.error('[SIGNIN] Failed:', data);
+        setError(data.error || 'Invalid email or password');
+        toast({
+          title: "Sign in failed",
+          description: data.error || 'Invalid credentials',
+          variant: "destructive",
+        });
+      }
+    } catch (err) {
+      console.error('[SIGNIN] Error:', err);
+      setError('Network error. Please try again.');
+      toast({
+        title: "Connection error",
+        description: 'Could not connect to server',
+        variant: "destructive",
+      });
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -47,6 +111,12 @@ const SignIn = () => {
                 </p>
               </div>
 
+              {error && (
+                <div className="bg-destructive/10 border border-destructive text-destructive px-4 py-3 rounded-lg text-sm">
+                  {error}
+                </div>
+              )}
+
               <form onSubmit={handleSignIn} className="space-y-4">
                 <div className="space-y-2">
                   <Label htmlFor="email" className="flex items-center gap-2">
@@ -60,6 +130,9 @@ const SignIn = () => {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     className="h-12"
+                    required
+                    disabled={isLoading}
+                    autoComplete="email"
                   />
                 </div>
 
@@ -76,20 +149,29 @@ const SignIn = () => {
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       className="h-12 pr-10"
+                      required
+                      disabled={isLoading}
+                      autoComplete="current-password"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                      disabled={isLoading}
                     >
-                      👁️
+                      {showPassword ? '🙈' : '👁️'}
                     </button>
                   </div>
                 </div>
 
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <Checkbox id="remember" />
+                    <Checkbox 
+                      id="remember" 
+                      checked={rememberMe}
+                      onCheckedChange={(checked) => setRememberMe(checked as boolean)}
+                      disabled={isLoading}
+                    />
                     <label htmlFor="remember" className="text-sm text-muted-foreground cursor-pointer">
                       Remember me
                     </label>
@@ -102,8 +184,16 @@ const SignIn = () => {
                 <Button
                   type="submit"
                   className="w-full h-12 bg-gradient-to-r from-primary to-secondary hover:opacity-90 transition-opacity text-white font-medium"
+                  disabled={isLoading}
                 >
-                  Sign In
+                  {isLoading ? (
+                    <>
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                      Signing In...
+                    </>
+                  ) : (
+                    'Sign In'
+                  )}
                 </Button>
 
                 <p className="text-center text-sm text-muted-foreground">

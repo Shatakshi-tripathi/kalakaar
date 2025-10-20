@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Star, Sparkles, Users, Zap, Globe, TrendingUp, Shield, Heart } from "lucide-react";
+import { Star, Sparkles, Users, Zap, Globe, TrendingUp, Shield, Heart, Mic } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -22,6 +22,9 @@ const Dashboard = () => {
             </div>
           </div>
           <div className="flex items-center gap-3">
+            <Link to="/studio">
+              <Button variant="outline">Try Studio</Button>
+            </Link>
             <Link to="/signin">
               <Button variant="outline">Sign In</Button>
             </Link>
@@ -52,7 +55,7 @@ const Dashboard = () => {
             descriptions into professional English with engaging captions and optimized posts.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-4">
-            <Link to="/signup">
+            <Link to="/studio">
               <Button size="lg" className="h-14 px-8 bg-gradient-to-r from-primary to-secondary text-white text-lg">
                 <Sparkles className="w-5 h-5 mr-2" />
                 Start Creating Free
@@ -71,13 +74,20 @@ const Dashboard = () => {
           <Card className="border-2 hover:border-primary/50 transition-all">
             <CardHeader>
               <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-primary to-secondary flex items-center justify-center mb-4">
-                <Zap className="w-6 h-6 text-white" />
+                <Mic className="w-6 h-6 text-white" />
               </div>
-              <CardTitle>AI-Powered Translation</CardTitle>
+              <CardTitle>Voice Conversation</CardTitle>
               <CardDescription>
-                Advanced AI translates your Punjabi descriptions into perfect, professional English instantly
+                AI asks questions in Punjabi, you respond naturally - simple and intuitive product creation
               </CardDescription>
             </CardHeader>
+            <CardContent>
+              <Link to="/studio">
+                <Button className="w-full bg-gradient-to-r from-primary to-secondary text-white">
+                  Try Voice Studio
+                </Button>
+              </Link>
+            </CardContent>
           </Card>
 
           <Card className="border-2 hover:border-secondary/50 transition-all">
@@ -117,9 +127,9 @@ const Dashboard = () => {
               <div className="w-16 h-16 rounded-full bg-gradient-to-br from-primary to-secondary flex items-center justify-center mx-auto mb-4">
                 <span className="text-2xl text-white font-bold">1</span>
               </div>
-              <h3 className="text-xl font-semibold mb-2">Record Audio</h3>
+              <h3 className="text-xl font-semibold mb-2">Voice Conversation</h3>
               <p className="text-muted-foreground">
-                Describe your product in Punjabi using voice recording. Speak naturally and clearly.
+                AI asks questions in Punjabi. Answer naturally with your voice - no typing needed!
               </p>
             </div>
 
@@ -142,6 +152,15 @@ const Dashboard = () => {
                 Get professional English content with engaging captions ready to share.
               </p>
             </div>
+          </div>
+
+          <div className="text-center mt-12">
+            <Link to="/studio">
+              <Button size="lg" className="h-12 px-8 bg-gradient-to-r from-primary to-secondary text-white">
+                <Mic className="w-5 h-5 mr-2" />
+                Try It Now
+              </Button>
+            </Link>
           </div>
         </div>
 
@@ -187,7 +206,7 @@ const Dashboard = () => {
           <p className="text-xl text-muted-foreground mb-8 max-w-2xl mx-auto">
             Join thousands of artisans who are already using AI to create compelling content and grow their businesses.
           </p>
-          <Link to="/signup">
+          <Link to="/studio">
             <Button size="lg" className="h-14 px-8 bg-gradient-to-r from-primary to-secondary text-white text-lg">
               <Sparkles className="w-5 h-5 mr-2" />
               Get Started for Free

@@ -1,13 +1,18 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, Star, Check } from "lucide-react";
+import { ArrowLeft, Star, Check, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useToast } from "@/hooks/use-toast";
+
+const API_BASE_URL = 'http://127.0.0.1:5001/api';
 
 const SignUp = () => {
   const navigate = useNavigate();
+  const { toast } = useToast();
+  const [isLoading, setIsLoading] = useState(false);
   const [formData, setFormData] = useState({
     firstName: "",
     lastName: "",
@@ -20,11 +25,82 @@ const SignUp = () => {
   });
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [error, setError] = useState("");
 
-  const handleSignUp = (e: React.FormEvent) => {
+  const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
-    // TODO: Add actual authentication logic here
-    navigate("/studio");
+    setError("");
+
+    // Validation
+    if (!formData.email || !formData.password) {
+      setError("Email and password are required");
+      return;
+    }
+
+    if (formData.password !== formData.confirmPassword) {
+      setError("Passwords do not match");
+      return;
+    }
+
+    if (formData.password.length < 6) {
+      setError("Password must be at least 6 characters");
+      return;
+    }
+
+    setIsLoading(true);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/signup`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include', // CRITICAL: This sends/receives cookies
+        body: JSON.stringify({
+          email: formData.email,
+          password: formData.password,
+          username: formData.email.split('@')[0],
+          firstName: formData.firstName,
+          lastName: formData.lastName,
+          phone: formData.phone,
+          location: formData.location,
+          craftType: formData.craftType,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (response.ok) {
+        console.log('[SIGNUP] Success:', data);
+        
+        toast({
+          title: "Account created!",
+          description: "Welcome to Kalakaar AI",
+        });
+
+        // Navigate to studio after successful signup
+        setTimeout(() => {
+          navigate("/studio");
+        }, 500);
+      } else {
+        setError(data.error || 'Signup failed');
+        toast({
+          title: "Signup failed",
+          description: data.error || 'Please try again',
+          variant: "destructive",
+        });
+      }
+    } catch (err) {
+      console.error('[SIGNUP] Error:', err);
+      setError('Network error. Please try again.');
+      toast({
+        title: "Connection error",
+        description: 'Could not connect to server',
+        variant: "destructive",
+      });
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -56,6 +132,12 @@ const SignUp = () => {
                 </p>
               </div>
 
+              {error && (
+                <div className="bg-destructive/10 border border-destructive text-destructive px-4 py-3 rounded-lg text-sm">
+                  {error}
+                </div>
+              )}
+
               <form onSubmit={handleSignUp} className="space-y-4">
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
@@ -68,6 +150,7 @@ const SignUp = () => {
                       placeholder="Enter first name"
                       value={formData.firstName}
                       onChange={(e) => setFormData({ ...formData, firstName: e.target.value })}
+                      disabled={isLoading}
                     />
                   </div>
                   <div className="space-y-2">
@@ -80,6 +163,7 @@ const SignUp = () => {
                       placeholder="Enter last name"
                       value={formData.lastName}
                       onChange={(e) => setFormData({ ...formData, lastName: e.target.value })}
+                      disabled={isLoading}
                     />
                   </div>
                 </div>
@@ -87,7 +171,7 @@ const SignUp = () => {
                 <div className="space-y-2">
                   <Label htmlFor="email" className="flex items-center gap-2">
                     <span className="text-primary">📧</span>
-                    Email Address
+                    Email Address *
                   </Label>
                   <Input
                     id="email"
@@ -95,6 +179,8 @@ const SignUp = () => {
                     placeholder="Enter your email"
                     value={formData.email}
                     onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                    required
+                    disabled={isLoading}
                   />
                 </div>
 
@@ -108,6 +194,7 @@ const SignUp = () => {
                     placeholder="Enter your phone number"
                     value={formData.phone}
                     onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                    disabled={isLoading}
                   />
                 </div>
 
@@ -121,6 +208,7 @@ const SignUp = () => {
                     placeholder="City, State, Country"
                     value={formData.location}
                     onChange={(e) => setFormData({ ...formData, location: e.target.value })}
+                    disabled={isLoading}
                   />
                 </div>
 
@@ -129,7 +217,11 @@ const SignUp = () => {
                     <span className="text-primary">⭐</span>
                     Craft Type
                   </Label>
-                  <Select value={formData.craftType} onValueChange={(value) => setFormData({ ...formData, craftType: value })}>
+                  <Select 
+                    value={formData.craftType} 
+                    onValueChange={(value) => setFormData({ ...formData, craftType: value })}
+                    disabled={isLoading}
+                  >
                     <SelectTrigger>
                       <SelectValue placeholder="Select your craft type" />
                     </SelectTrigger>
@@ -139,6 +231,8 @@ const SignUp = () => {
                       <SelectItem value="pottery">Pottery</SelectItem>
                       <SelectItem value="woodwork">Woodwork</SelectItem>
                       <SelectItem value="metalwork">Metalwork</SelectItem>
+                      <SelectItem value="painting">Painting</SelectItem>
+                      <SelectItem value="embroidery">Embroidery</SelectItem>
                       <SelectItem value="other">Other</SelectItem>
                     </SelectContent>
                   </Select>
@@ -147,23 +241,26 @@ const SignUp = () => {
                 <div className="space-y-2">
                   <Label htmlFor="password" className="flex items-center gap-2">
                     <span className="text-primary">🔒</span>
-                    Password
+                    Password *
                   </Label>
                   <div className="relative">
                     <Input
                       id="password"
                       type={showPassword ? "text" : "password"}
-                      placeholder="Create a password"
+                      placeholder="Create a password (min 6 characters)"
                       value={formData.password}
                       onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                       className="pr-10"
+                      required
+                      disabled={isLoading}
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                      disabled={isLoading}
                     >
-                      👁️
+                      {showPassword ? '🙈' : '👁️'}
                     </button>
                   </div>
                 </div>
@@ -171,7 +268,7 @@ const SignUp = () => {
                 <div className="space-y-2">
                   <Label htmlFor="confirmPassword" className="flex items-center gap-2">
                     <span className="text-primary">🔒</span>
-                    Confirm Password
+                    Confirm Password *
                   </Label>
                   <div className="relative">
                     <Input
@@ -181,13 +278,16 @@ const SignUp = () => {
                       value={formData.confirmPassword}
                       onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
                       className="pr-10"
+                      required
+                      disabled={isLoading}
                     />
                     <button
                       type="button"
                       onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                      disabled={isLoading}
                     >
-                      👁️
+                      {showConfirmPassword ? '🙈' : '👁️'}
                     </button>
                   </div>
                 </div>
@@ -195,8 +295,16 @@ const SignUp = () => {
                 <Button
                   type="submit"
                   className="w-full h-12 bg-gradient-to-r from-primary to-secondary hover:opacity-90 transition-opacity text-white font-medium"
+                  disabled={isLoading}
                 >
-                  Create Account
+                  {isLoading ? (
+                    <>
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                      Creating Account...
+                    </>
+                  ) : (
+                    'Create Account'
+                  )}
                 </Button>
 
                 <p className="text-center text-sm text-muted-foreground">
