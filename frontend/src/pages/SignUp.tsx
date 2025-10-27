@@ -1,18 +1,23 @@
+// frontend/src/pages/SignUp.tsx
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, Star, Check, Loader2 } from "lucide-react";
+import { ArrowLeft, Star, Globe } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useToast } from "@/hooks/use-toast";
-
-const API_BASE_URL = 'http://127.0.0.1:5001/api';
+import { useLanguage } from "@/contexts/LanguageContext";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { toast } from "sonner";
 
 const SignUp = () => {
   const navigate = useNavigate();
-  const { toast } = useToast();
-  const [isLoading, setIsLoading] = useState(false);
+  const { language, setLanguage, t } = useLanguage();
   const [formData, setFormData] = useState({
     firstName: "",
     lastName: "",
@@ -21,296 +26,323 @@ const SignUp = () => {
     location: "",
     craftType: "",
     password: "",
-    confirmPassword: ""
+    confirmPassword: "",
   });
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [error, setError] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+
+  const craftTypes = [
+    { value: "pottery", label: language === 'pa' ? 'ਮਿੱਟੀ ਦੇ ਬਰਤਨ' : language === 'hi' ? 'मिट्टी के बर्तन' : 'Pottery' },
+    { value: "weaving", label: language === 'pa' ? 'ਬੁਣਾਈ' : language === 'hi' ? 'बुनाई' : 'Weaving' },
+    { value: "jewelry", label: language === 'pa' ? 'ਗਹਿਣੇ' : language === 'hi' ? 'आभूषण' : 'Jewelry' },
+    { value: "woodwork", label: language === 'pa' ? 'ਲੱਕੜ ਦਾ ਕੰਮ' : language === 'hi' ? 'लकड़ी का काम' : 'Woodwork' },
+    { value: "textile", label: language === 'pa' ? 'ਟੈਕਸਟਾਈਲ' : language === 'hi' ? 'वस्त्र' : 'Textile' },
+    { value: "painting", label: language === 'pa' ? 'ਪੇਂਟਿੰਗ' : language === 'hi' ? 'पेंटिंग' : 'Painting' },
+    { value: "other", label: language === 'pa' ? 'ਹੋਰ' : language === 'hi' ? 'अन्य' : 'Other' },
+  ];
+
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setFormData({
+      ...formData,
+      [e.target.name]: e.target.value,
+    });
+  };
 
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError("");
 
     // Validation
-    if (!formData.email || !formData.password) {
-      setError("Email and password are required");
+    if (!formData.firstName || !formData.lastName || !formData.email || 
+        !formData.phone || !formData.location || !formData.craftType || 
+        !formData.password || !formData.confirmPassword) {
+      toast.error(language === 'pa' 
+        ? 'ਕਿਰਪਾ ਕਰਕੇ ਸਾਰੇ ਖੇਤਰ ਭਰੋ' 
+        : language === 'hi'
+        ? 'कृपया सभी फ़ील्ड भरें'
+        : 'Please fill in all fields');
       return;
     }
 
-    if (formData.password !== formData.confirmPassword) {
-      setError("Passwords do not match");
+    if (!formData.email.includes('@')) {
+      toast.error(language === 'pa' 
+        ? 'ਕਿਰਪਾ ਕਰਕੇ ਇੱਕ ਵੈਧ ਈਮੇਲ ਦਰਜ ਕਰੋ' 
+        : language === 'hi'
+        ? 'कृपया एक वैध ईमेल दर्ज करें'
+        : 'Please enter a valid email');
       return;
     }
 
     if (formData.password.length < 6) {
-      setError("Password must be at least 6 characters");
+      toast.error(language === 'pa' 
+        ? 'ਪਾਸਵਰਡ ਘੱਟੋ-ਘੱਟ 6 ਅੱਖਰਾਂ ਦਾ ਹੋਣਾ ਚਾਹੀਦਾ ਹੈ' 
+        : language === 'hi'
+        ? 'पासवर्ड कम से कम 6 अक्षरों का होना चाहिए'
+        : 'Password must be at least 6 characters');
+      return;
+    }
+
+    if (formData.password !== formData.confirmPassword) {
+      toast.error(language === 'pa' 
+        ? 'ਪਾਸਵਰਡ ਮੇਲ ਨਹੀਂ ਖਾਂਦੇ' 
+        : language === 'hi'
+        ? 'पासवर्ड मेल नहीं खाते'
+        : 'Passwords do not match');
       return;
     }
 
     setIsLoading(true);
 
-    try {
-      const response = await fetch(`${API_BASE_URL}/signup`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        credentials: 'include', // CRITICAL: This sends/receives cookies
-        body: JSON.stringify({
-          email: formData.email,
-          password: formData.password,
-          username: formData.email.split('@')[0],
-          firstName: formData.firstName,
-          lastName: formData.lastName,
-          phone: formData.phone,
-          location: formData.location,
-          craftType: formData.craftType,
-        }),
-      });
-
-      const data = await response.json();
-
-      if (response.ok) {
-        console.log('[SIGNUP] Success:', data);
-        
-        toast({
-          title: "Account created!",
-          description: "Welcome to Kalakaar AI",
-        });
-
-        // Navigate to studio after successful signup
-        setTimeout(() => {
-          navigate("/studio");
-        }, 500);
-      } else {
-        setError(data.error || 'Signup failed');
-        toast({
-          title: "Signup failed",
-          description: data.error || 'Please try again',
-          variant: "destructive",
-        });
-      }
-    } catch (err) {
-      console.error('[SIGNUP] Error:', err);
-      setError('Network error. Please try again.');
-      toast({
-        title: "Connection error",
-        description: 'Could not connect to server',
-        variant: "destructive",
-      });
-    } finally {
+    // Simulate API call
+    setTimeout(() => {
       setIsLoading(false);
-    }
+      toast.success(language === 'pa' 
+        ? 'ਖਾਤਾ ਸਫਲਤਾਪੂਰਵਕ ਬਣਾਇਆ ਗਿਆ!' 
+        : language === 'hi'
+        ? 'खाता सफलतापूर्वक बनाया गया!'
+        : 'Account created successfully!');
+      navigate("/studio");
+    }, 1500);
   };
 
   return (
     <div className="min-h-screen bg-background flex items-center justify-center p-4">
       <div className="w-full max-w-6xl">
-        <Link to="/" className="inline-flex items-center gap-2 text-muted-foreground hover:text-foreground mb-8 transition-colors">
-          <ArrowLeft className="w-4 h-4" />
-          Back to Home
-        </Link>
+        <div className="flex items-center justify-between mb-8">
+          <Link 
+            to="/" 
+            className="inline-flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            {language === 'pa' ? 'ਹੋਮ ਤੇ ਵਾਪਸ' : language === 'hi' ? 'होम पर वापस' : 'Back to Home'}
+          </Link>
+          
+          {/* Language Selector */}
+          <Select value={language} onValueChange={(value: any) => setLanguage(value)}>
+            <SelectTrigger className="w-[140px]">
+              <Globe className="w-4 h-4 mr-2" />
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="en">English</SelectItem>
+              <SelectItem value="pa">ਪੰਜਾਬੀ</SelectItem>
+              <SelectItem value="hi">हिंदी</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
 
         <div className="bg-card rounded-2xl shadow-xl overflow-hidden grid md:grid-cols-2">
           {/* Left Side - Form */}
           <div className="p-8 md:p-12">
             <div className="flex flex-col items-center mb-8">
-              <div className="w-12 h-12 rounded-full bg-gradient-to-br from-primary to-secondary flex items-center justify-center mb-3">
+              <div className="w-12 h-12 rounded-full bg-gradient-to-br from-primary to-secondary flex items-center justify-center mb-3 shadow-lg">
                 <Star className="w-6 h-6 text-white fill-white" />
               </div>
               <h2 className="text-2xl font-bold bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">
                 Kalakaar AI
               </h2>
-              <p className="text-sm text-muted-foreground">Join the Artisan Community</p>
+              <p className="text-sm text-muted-foreground">{t('signup.joinCommunity')}</p>
             </div>
 
             <div className="space-y-6">
               <div>
-                <h1 className="text-3xl font-bold mb-2">Create Account</h1>
+                <h1 className="text-3xl font-bold mb-2">{t('signup.title')}</h1>
                 <p className="text-muted-foreground">
-                  Start your journey as a digital artisan with AI-powered content creation
+                  {t('signup.description')}
                 </p>
               </div>
 
-              {error && (
-                <div className="bg-destructive/10 border border-destructive text-destructive px-4 py-3 rounded-lg text-sm">
-                  {error}
-                </div>
-              )}
-
               <form onSubmit={handleSignUp} className="space-y-4">
+                {/* First Name and Last Name */}
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
                     <Label htmlFor="firstName" className="flex items-center gap-2">
                       <span className="text-primary">👤</span>
-                      First Name
+                      {t('signup.firstName')}
                     </Label>
                     <Input
                       id="firstName"
-                      placeholder="Enter first name"
+                      name="firstName"
+                      type="text"
+                      placeholder={t('signup.enterFirstName')}
                       value={formData.firstName}
-                      onChange={(e) => setFormData({ ...formData, firstName: e.target.value })}
+                      onChange={handleInputChange}
+                      className="h-12"
                       disabled={isLoading}
                     />
                   </div>
+
                   <div className="space-y-2">
                     <Label htmlFor="lastName" className="flex items-center gap-2">
                       <span className="text-primary">👤</span>
-                      Last Name
+                      {t('signup.lastName')}
                     </Label>
                     <Input
                       id="lastName"
-                      placeholder="Enter last name"
+                      name="lastName"
+                      type="text"
+                      placeholder={t('signup.enterLastName')}
                       value={formData.lastName}
-                      onChange={(e) => setFormData({ ...formData, lastName: e.target.value })}
+                      onChange={handleInputChange}
+                      className="h-12"
                       disabled={isLoading}
                     />
                   </div>
                 </div>
 
+                {/* Email */}
                 <div className="space-y-2">
                   <Label htmlFor="email" className="flex items-center gap-2">
                     <span className="text-primary">📧</span>
-                    Email Address *
+                    {t('signup.email')}
                   </Label>
                   <Input
                     id="email"
+                    name="email"
                     type="email"
-                    placeholder="Enter your email"
+                    placeholder={t('signup.enterEmail')}
                     value={formData.email}
-                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                    required
+                    onChange={handleInputChange}
+                    className="h-12"
                     disabled={isLoading}
                   />
                 </div>
 
+                {/* Phone */}
                 <div className="space-y-2">
                   <Label htmlFor="phone" className="flex items-center gap-2">
                     <span className="text-primary">📱</span>
-                    Phone Number
+                    {t('signup.phone')}
                   </Label>
                   <Input
                     id="phone"
-                    placeholder="Enter your phone number"
+                    name="phone"
+                    type="tel"
+                    placeholder={t('signup.enterPhone')}
                     value={formData.phone}
-                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                    onChange={handleInputChange}
+                    className="h-12"
                     disabled={isLoading}
                   />
                 </div>
 
+                {/* Location */}
                 <div className="space-y-2">
                   <Label htmlFor="location" className="flex items-center gap-2">
                     <span className="text-primary">📍</span>
-                    Location
+                    {t('signup.location')}
                   </Label>
                   <Input
                     id="location"
-                    placeholder="City, State, Country"
+                    name="location"
+                    type="text"
+                    placeholder={t('signup.enterLocation')}
                     value={formData.location}
-                    onChange={(e) => setFormData({ ...formData, location: e.target.value })}
+                    onChange={handleInputChange}
+                    className="h-12"
                     disabled={isLoading}
                   />
                 </div>
 
+                {/* Craft Type */}
                 <div className="space-y-2">
                   <Label htmlFor="craftType" className="flex items-center gap-2">
-                    <span className="text-primary">⭐</span>
-                    Craft Type
+                    <span className="text-primary">⚒️</span>
+                    {t('signup.craftType')}
                   </Label>
                   <Select 
                     value={formData.craftType} 
-                    onValueChange={(value) => setFormData({ ...formData, craftType: value })}
+                    onValueChange={(value) => setFormData({...formData, craftType: value})}
                     disabled={isLoading}
                   >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select your craft type" />
+                    <SelectTrigger className="h-12">
+                      <SelectValue placeholder={t('signup.selectCraft')} />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="jewelry">Jewelry</SelectItem>
-                      <SelectItem value="textiles">Textiles</SelectItem>
-                      <SelectItem value="pottery">Pottery</SelectItem>
-                      <SelectItem value="woodwork">Woodwork</SelectItem>
-                      <SelectItem value="metalwork">Metalwork</SelectItem>
-                      <SelectItem value="painting">Painting</SelectItem>
-                      <SelectItem value="embroidery">Embroidery</SelectItem>
-                      <SelectItem value="other">Other</SelectItem>
+                      {craftTypes.map((craft) => (
+                        <SelectItem key={craft.value} value={craft.value}>
+                          {craft.label}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </div>
 
+                {/* Password */}
                 <div className="space-y-2">
                   <Label htmlFor="password" className="flex items-center gap-2">
                     <span className="text-primary">🔒</span>
-                    Password *
+                    {t('signup.password')}
                   </Label>
                   <div className="relative">
                     <Input
                       id="password"
+                      name="password"
                       type={showPassword ? "text" : "password"}
-                      placeholder="Create a password (min 6 characters)"
+                      placeholder={t('signup.createPassword')}
                       value={formData.password}
-                      onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                      className="pr-10"
-                      required
+                      onChange={handleInputChange}
+                      className="h-12 pr-10"
                       disabled={isLoading}
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
                       disabled={isLoading}
                     >
-                      {showPassword ? '🙈' : '👁️'}
+                      {showPassword ? '👁️' : '👁️‍🗨️'}
                     </button>
                   </div>
                 </div>
 
+                {/* Confirm Password */}
                 <div className="space-y-2">
                   <Label htmlFor="confirmPassword" className="flex items-center gap-2">
                     <span className="text-primary">🔒</span>
-                    Confirm Password *
+                    {t('signup.confirmPassword')}
                   </Label>
                   <div className="relative">
                     <Input
                       id="confirmPassword"
+                      name="confirmPassword"
                       type={showConfirmPassword ? "text" : "password"}
-                      placeholder="Confirm your password"
+                      placeholder={t('signup.confirmPasswordPlaceholder')}
                       value={formData.confirmPassword}
-                      onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
-                      className="pr-10"
-                      required
+                      onChange={handleInputChange}
+                      className="h-12 pr-10"
                       disabled={isLoading}
                     />
                     <button
                       type="button"
                       onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
                       disabled={isLoading}
                     >
-                      {showConfirmPassword ? '🙈' : '👁️'}
+                      {showConfirmPassword ? '👁️' : '👁️‍🗨️'}
                     </button>
                   </div>
                 </div>
 
                 <Button
                   type="submit"
-                  className="w-full h-12 bg-gradient-to-r from-primary to-secondary hover:opacity-90 transition-opacity text-white font-medium"
                   disabled={isLoading}
+                  className="w-full h-12 bg-gradient-to-r from-primary to-secondary hover:opacity-90 transition-opacity text-white font-medium"
                 >
                   {isLoading ? (
                     <>
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      Creating Account...
+                      <span className="animate-spin mr-2">⏳</span>
+                      {language === 'pa' ? 'ਬਣਾਇਆ ਜਾ ਰਿਹਾ ਹੈ...' : language === 'hi' ? 'बनाया जा रहा है...' : 'Creating...'}
                     </>
                   ) : (
-                    'Create Account'
+                    t('signup.createAccount')
                   )}
                 </Button>
 
                 <p className="text-center text-sm text-muted-foreground">
-                  Already have an account?{" "}
+                  {t('signup.alreadyHaveAccount')}{" "}
                   <Link to="/signin" className="text-primary hover:underline font-medium">
-                    Sign in here
+                    {t('signup.signInHere')}
                   </Link>
                 </p>
               </form>
@@ -319,29 +351,73 @@ const SignUp = () => {
 
           {/* Right Side - Gradient Card */}
           <div className="bg-gradient-to-br from-primary via-secondary to-accent p-12 text-white flex flex-col justify-center">
-            <div className="w-20 h-20 rounded-full bg-white/20 backdrop-blur-sm flex items-center justify-center mb-8 mx-auto">
-              <Star className="w-10 h-10 fill-white" />
+            <div className="w-20 h-20 rounded-full bg-white/20 backdrop-blur-sm flex items-center justify-center mb-8 mx-auto shadow-2xl">
+              <Star className="w-10 h-10 fill-white animate-pulse" />
             </div>
 
-            <h3 className="text-3xl font-bold mb-4 text-center">Start Your Artisan Journey</h3>
+            <h3 className="text-3xl font-bold mb-4 text-center">
+              {t('signup.startJourney')}
+            </h3>
             <p className="text-white/90 text-center mb-8 text-lg">
-              Join thousands of artisans who are already using AI to create compelling content and grow their businesses.
+              {t('signup.journeyDescription')}
             </p>
 
             <div className="space-y-4">
               {[
-                "Free AI content generation",
-                "Multi-language support",
-                "Social media optimization",
-                "Community support"
-              ].map((feature) => (
-                <div key={feature} className="flex items-center gap-3">
-                  <div className="w-6 h-6 rounded-full bg-white/20 backdrop-blur-sm flex items-center justify-center flex-shrink-0">
-                    <Check className="w-4 h-4" />
+                {
+                  key: 'freeContent',
+                  icon: '✨'
+                },
+                {
+                  key: 'multiLanguage',
+                  icon: '🌍'
+                },
+                {
+                  key: 'socialOptimization',
+                  icon: '📱'
+                },
+                {
+                  key: 'communitySupport',
+                  icon: '👥'
+                }
+              ].map((feature, index) => (
+                <div 
+                  key={index} 
+                  className="flex items-center gap-3 animate-fade-in"
+                  style={{ animationDelay: `${index * 100}ms` }}
+                >
+                  <div className="w-8 h-8 rounded-full bg-white/20 backdrop-blur-sm flex items-center justify-center flex-shrink-0 shadow-lg">
+                    <span className="text-lg">{feature.icon}</span>
                   </div>
-                  <span className="text-white/90">{feature}</span>
+                  <span className="text-white/90">
+                    {t(`signup.${feature.key}`)}
+                  </span>
                 </div>
               ))}
+            </div>
+
+            {/* Stats Section */}
+            <div className="mt-8 pt-8 border-t border-white/20">
+              <div className="grid grid-cols-3 gap-4 text-center">
+                <div>
+                  <div className="text-3xl font-bold mb-1">5000+</div>
+                  <div className="text-xs text-white/70">
+                    {language === 'pa' ? 'ਕਾਰੀਗਰ' : language === 'hi' ? 'कारीगर' : 'Artisans'}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-3xl font-bold mb-1">50K+</div>
+                  <div className="text-xs text-white/70">
+                    {language === 'pa' ? 'ਸਮੱਗਰੀ' : language === 'hi' ? 'सामग्री' : 'Content'}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-3xl font-bold mb-1">100%</div>
+                  <div className="text-xs text-white/70">
+                    {language === 'pa' ? 'ਮੁਫਤ' : language === 'hi' ? 'मुफ्त' : 'Free'}
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>

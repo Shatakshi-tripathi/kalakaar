@@ -1,8 +1,19 @@
+// frontend/src/pages/Index.tsx
 import { Link } from "react-router-dom";
-import { Star, Sparkles, Share2 } from "lucide-react";
+import { Star, Sparkles, Globe } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useLanguage } from "@/contexts/LanguageContext";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 const Index = () => {
+  const { language, setLanguage, t } = useLanguage();
+
   return (
     <div className="min-h-screen bg-background">
       {/* Navigation */}
@@ -14,11 +25,25 @@ const Index = () => {
             </div>
             <span className="font-bold text-lg">Kalakaar AI</span>
           </div>
-          <Link to="/signin">
-            <Button variant="outline" className="bg-white/80 backdrop-blur-sm">
-              Sign In
-            </Button>
-          </Link>
+          <div className="flex items-center gap-3">
+            {/* Language Selector */}
+            <Select value={language} onValueChange={(value: any) => setLanguage(value)}>
+              <SelectTrigger className="w-[140px] bg-white/80 backdrop-blur-sm">
+                <Globe className="w-4 h-4 mr-2" />
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="en">English</SelectItem>
+                <SelectItem value="pa">ਪੰਜਾਬੀ</SelectItem>
+                <SelectItem value="hi">हिंदी</SelectItem>
+              </SelectContent>
+            </Select>
+            <Link to="/signin">
+              <Button variant="outline" className="bg-white/80 backdrop-blur-sm">
+                {t('nav.signIn')}
+              </Button>
+            </Link>
+          </div>
         </div>
       </nav>
 
@@ -27,23 +52,23 @@ const Index = () => {
         <div className="container mx-auto max-w-5xl text-center">
           <div className="inline-flex items-center gap-2 px-4 py-2 bg-primary/10 rounded-full mb-8 animate-fade-in">
             <Star className="w-4 h-4 text-primary" />
-            <span className="text-sm font-medium text-primary">AI-Powered Content Creation for Artisans</span>
+            <span className="text-sm font-medium text-primary">{t('landing.tagline')}</span>
           </div>
 
           <h1 className="text-5xl md:text-7xl font-bold mb-6 leading-tight">
-            Transform Your{" "}
+            {t('landing.title1')}{" "}
             <span className="bg-gradient-to-r from-primary via-secondary to-accent bg-clip-text text-transparent">
-              Punjabi Descriptions
+              {t('landing.title2')}
             </span>
             <br />
-            Into Professional{" "}
+            {t('landing.title3')}{" "}
             <span className="bg-gradient-to-r from-accent via-secondary to-primary bg-clip-text text-transparent">
-              English Content
+              {t('landing.title4')}
             </span>
           </h1>
 
           <p className="text-xl text-muted-foreground mb-12 max-w-3xl mx-auto leading-relaxed">
-            Kalakaar AI empowers local artisans to create compelling social media content by translating their Punjabi product descriptions into professional English with engaging captions and optimized posts.
+            {t('landing.description')}
           </p>
 
           <div className="flex flex-wrap items-center justify-center gap-4 mb-16">
@@ -53,7 +78,7 @@ const Index = () => {
                 className="h-14 px-8 bg-gradient-to-r from-primary to-secondary hover:opacity-90 text-white font-medium text-lg gap-2"
               >
                 <Sparkles className="w-5 h-5" />
-                Start Creating
+                {t('landing.startCreating')}
               </Button>
             </Link>
             <Link to="/signin">
@@ -62,7 +87,7 @@ const Index = () => {
                 variant="outline"
                 className="h-14 px-8 text-lg"
               >
-                🔑 Sign In
+                🔑 {t('nav.signIn')}
               </Button>
             </Link>
           </div>
@@ -73,19 +98,25 @@ const Index = () => {
               <div className="w-8 h-8 rounded-full bg-gradient-to-br from-primary to-secondary flex items-center justify-center">
                 <span className="text-white font-bold text-xs">NEW</span>
               </div>
-              <span className="font-medium">Platform</span>
+              <span className="font-medium">
+                {language === 'pa' ? 'ਨਵਾਂ ਪਲੇਟਫਾਰਮ' : 'Platform'}
+              </span>
             </div>
             <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-card border">
               <div className="w-8 h-8 rounded-full bg-gradient-to-br from-secondary to-accent flex items-center justify-center">
                 <span className="text-white font-bold text-xs">FREE</span>
               </div>
-              <span className="font-medium">To Start</span>
+              <span className="font-medium">
+                {language === 'pa' ? 'ਮੁਫਤ ਸ਼ੁਰੂਆਤ' : 'To Start'}
+              </span>
             </div>
             <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-card border">
               <div className="w-8 h-8 rounded-full bg-gradient-to-br from-accent to-primary flex items-center justify-center">
                 <span className="text-white font-bold text-xs">AI</span>
               </div>
-              <span className="font-medium">Powered</span>
+              <span className="font-medium">
+                {language === 'pa' ? 'ਸੰਚਾਲਿਤ' : 'Powered'}
+              </span>
             </div>
           </div>
 
